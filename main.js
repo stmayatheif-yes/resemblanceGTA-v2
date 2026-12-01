@@ -28,13 +28,12 @@ dirLight.shadow.camera.right = 50;
 dirLight.shadow.camera.top = 50;
 dirLight.shadow.camera.bottom = -50;
 scene.add(dirLight);
-scene.add(dirLight.target); // 新增這行：讓平行光目標點可以動態更新
+scene.add(dirLight.target);
 
 // 2. Cannon-es 物理世界
 const world = new CANNON.World();
 world.gravity.set(0, -9.82, 0);
 world.broadphase = new CANNON.NaiveBroadphase();
-
 world.defaultContactMaterial.friction = 0;
 world.defaultContactMaterial.restitution = 0.1;
 
@@ -50,15 +49,13 @@ groundMesh.rotation.x = -Math.PI / 2;
 groundMesh.receiveShadow = true;
 scene.add(groundMesh);
 
-// 3. 生成障碍物 (箱子)
-// 【終極修正】：在玩家正前方 (Z+) 排成一條龍，左右交錯，絕對看得到！
+// 3. 生成障礙物 (箱子)
 const dynamicObjects = [];
 const boxGeo = new THREE.BoxGeometry(3, 3, 3);
-const boxMat = new THREE.MeshStandardMaterial({ color: 0xff8800 }); // 改成亮橘色更顯眼
+const boxMat = new THREE.MeshStandardMaterial({ color: 0xff8800 });
 
 for (let i = 0; i < 10; i++) {
     const boxMesh = new THREE.Mesh(boxGeo, boxMat);
-    // Z 從 10 開始，每隔 6 單位放一個。X 在 -4 和 4 之間交錯
     boxMesh.position.set((i % 2 === 0 ? -4 : 4), 1.5, 10 + i * 6); 
     boxMesh.castShadow = true;
     boxMesh.receiveShadow = true;
@@ -114,14 +111,11 @@ boostBtn.addEventListener('mousedown', () => setBoost(true));
 boostBtn.addEventListener('mouseup', () => setBoost(false));
 boostBtn.addEventListener('mouseleave', () => setBoost(false));
 
-// ==========================================
-// 5. 核心新增：第三人稱自由視角系統
-// ==========================================
-let cameraYawOffset = 0; // 玩家手動滑動產生的水平偏移
-let cameraPitch = 0.3;   // 垂直俯仰角 (微微俯視)
-const cameraDistance = 15; // 相機距離
+// 5. 第三人稱自由視角系統
+let cameraYawOffset = 0;
+let cameraPitch = 0.3;
+const cameraDistance = 15;
 
-// --- PC 滑鼠控制 ---
 let isDragging = false;
 let prevMouseX = 0, prevMouseY = 0;
 
@@ -138,14 +132,12 @@ window.addEventListener('mousemove', (e) => {
     
     cameraYawOffset -= deltaX * 0.005;
     cameraPitch += deltaY * 0.005;
-    // 限制俯仰角，避免翻轉
     cameraPitch = Math.max(-0.5, Math.min(1.2, cameraPitch)); 
     
     prevMouseX = e.clientX;
     prevMouseY = e.clientY;
 });
 
-// --- 手機觸控控制 (右半邊螢幕) ---
 let touchStartX = 0, touchStartY = 0;
 let isTouchDragging = false;
 
@@ -178,21 +170,16 @@ renderer.domElement.addEventListener('touchmove', (e) => {
 });
 renderer.domElement.addEventListener('touchend', () => isTouchDragging = false);
 
-// ==========================================
 // 6. 主迴圈
-// ==========================================
 const clock = new THREE.Clock();
 
 function animate() {
     requestAnimationFrame(animate);
 
-    // 1. 取得真實幀間隔時間（限制最大 0.1 秒，避免切換分頁回來物理炸開）
     const dt = Math.min(clock.getDelta(), 0.1);
     world.step(1 / 60, dt, 3); 
-    
     player.update(input);
 
-    // 2. 讓方向光與陰影範圍永遠跟著玩家移動
     dirLight.position.set(
         player.mesh.position.x + 20,
         player.mesh.position.y + 40,
@@ -200,25 +187,22 @@ function animate() {
     );
     dirLight.target.position.copy(player.mesh.position);
 
-    // 3. 同步動態障礙物
     for (let i = 0; i < dynamicObjects.length; i++) {
         const obj = dynamicObjects[i];
         obj.mesh.position.copy(obj.body.position);
         obj.mesh.quaternion.copy(obj.body.quaternion);
     }
 
-    // 4. 修正相機位置（從 player.forwardVec 算精準角度，並置於車尾後方）
     const playerYaw = Math.atan2(player.forwardVec.x, player.forwardVec.z);
     const totalYaw = playerYaw + cameraYawOffset;
 
-    // 加上負號，確保相機在車尾後方 (-Z) 而非車頭前方 (+Z)
     const offsetX = -cameraDistance * Math.cos(cameraPitch) * Math.sin(totalYaw);
     const offsetY = cameraDistance * Math.sin(cameraPitch);
     const offsetZ = -cameraDistance * Math.cos(cameraPitch) * Math.cos(totalYaw);
 
     const targetCameraPos = new THREE.Vector3(
         player.mesh.position.x + offsetX,
-        Math.max(0.8, player.mesh.position.y + offsetY), // 防止相機往下轉時穿進地板底下
+        Math.max(0.8, player.mesh.position.y + offsetY),
         player.mesh.position.z + offsetZ
     );
 

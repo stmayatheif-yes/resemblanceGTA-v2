@@ -2,15 +2,16 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { Player } from './player.js';
 import { City } from './city.js';
+import { MissionManager } from './mission.js';
 
 // 1. Three.js 場景與相機
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87CEEB);
+const skyColor = new THREE.Color(0x87CEEB);
+scene.background = skyColor;
 scene.fog = new THREE.Fog(0x87CEEB, 80, 260);
 
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
 
-// 小地圖正交相機
 const mapRadius = 60;
 const minimapCamera = new THREE.OrthographicCamera(
     -mapRadius, mapRadius, mapRadius, -mapRadius, 1, 300
@@ -24,7 +25,9 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 // 光照
-scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+scene.add(ambientLight);
+
 const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
 dirLight.position.set(30, 60, 30);
 dirLight.castShadow = true;
@@ -48,27 +51,19 @@ const groundMat = new CANNON.Material('ground');
 const playerMat = new CANNON.Material('player');
 const boxMatPhys = new CANNON.Material('box');
 
-world.addContactMaterial(new CANNON.ContactMaterial(groundMat, playerMat, {
-    friction: 0,
-    restitution: 0.1
-}));
-world.addContactMaterial(new CANNON.ContactMaterial(groundMat, boxMatPhys, {
-    friction: 0.35,
-    restitution: 0.2
-}));
-world.addContactMaterial(new CANNON.ContactMaterial(playerMat, boxMatPhys, {
-    friction: 0.2,
-    restitution: 0.1
-}));
+world.addContactMaterial(new CANNON.ContactMaterial(groundMat, playerMat, { friction: 0, restitution: 0.1 }));
+world.addContactMaterial(new CANNON.ContactMaterial(groundMat, boxMatPhys, { friction: 0.35, restitution: 0.2 }));
+world.addContactMaterial(new CANNON.ContactMaterial(playerMat, boxMatPhys, { friction: 0.2, restitution: 0.1 }));
 
 const groundBody = new CANNON.Body({ mass: 0, shape: new CANNON.Plane(), material: groundMat });
 groundBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
 world.addBody(groundBody);
 
-// 3. 生成城市街區與建築
+// 3. 生成城市與任務系統
 const city = new City(scene, world);
+const missionManager = new MissionManager(scene, city.step, city.gridRadius);
 
-// 4. 生成動態障礙物 (箱子)
+// 4. 動態障礙物 (箱子)
 const dynamicObjects = [];
 const boxGeo = new THREE.BoxGeometry(2.5, 2.5, 2.5);
 const boxMat = new THREE.MeshStandardMaterial({ color: 0xff8800 });
@@ -195,10 +190,52 @@ renderer.domElement.addEventListener('touchmove', (e) => {
 });
 renderer.domElement.addEventListener('touchend', () => isTouchDragging = false);
 
-// 7. 主迴圈與 HUD
+// 7. 主迴圈（含日夜循環、任務系統與雙視口）
 const clock = new THREE.Clock();
 const speedEl = document.getElementById('speedometer');
 const minimapArrow = document.getElementById('minimap-arrow');
+
+const daySky = new THREE.Color(0x87CEEB);
+const sunsetSky = new THREE.Color(0xfd5e53);
+const nightSky = new THREE.Color(0x0b1021);
+let dayTime = 0.25; // 從早晨開始（完整一輪 90 秒）
+
+function updateDayNightCycle(dt, playerPos) {
+    dayTime = (dayTime + dt / 90) % 1;
+    const sunAngle = dayTime * Math.PI * 2;
+    const sunHeight = Math.sin(sunAngle); // 1 = 正午, -1 = 午夜
+
+    // 更新太陽方位與陰影跟隨
+    dirLight.position.set(
+        playerPos.x + Math.cos(sunAngle) * 50,
+        playerPos.y + Math.max(10, sunHeight * 60),
+        playerPos.z + 30
+    );
+    dirLight.target.position.copy(playerPos);
+
+    // 計算夜晚程度 (0 = 白天, 1 = 深夜)
+    const nightFactor = THREE.MathUtils.clamp((-sunHeight + 0.2) / 0.7, 0, 1);
+
+    if (sunHeight > 0.2) {
+        skyColor.copy(daySky);
+    } else if (sunHeight > -0.2) {
+        const t = (0.2 - sunHeight) / 0.4;
+        skyColor.lerpColors(daySky, sunsetSky, t);
+    } else {
+        const t = Math.min(1, (-0.2 - sunHeight) / 0.4);
+        skyColor.lerpColors(sunsetSky, nightSky, t);
+    }
+
+    scene.background.copy(skyColor);
+    scene.fog.color.copy(skyColor);
+
+    ambientLight.intensity = THREE.MathUtils.lerp(0.65, 0.22, nightFactor);
+    dirLight.intensity = THREE.MathUtils.lerp(1.2, 0.15, nightFactor);
+
+    // 同步開啟城市夜景燈光與跑車頭燈
+    city.updateNightFactor(nightFactor);
+    player.setHeadlightsOn(nightFactor > 0.45);
+}
 
 function animate() {
     requestAnimationFrame(animate);
@@ -207,12 +244,8 @@ function animate() {
     world.step(1 / 60, dt, 3); 
     player.update(input);
 
-    dirLight.position.set(
-        player.mesh.position.x + 30,
-        player.mesh.position.y + 60,
-        player.mesh.position.z + 30
-    );
-    dirLight.target.position.copy(player.mesh.position);
+    updateDayNightCycle(dt, player.mesh.position);
+    missionManager.update(dt, player.mesh.position, mapRadius);
 
     for (let i = 0; i < dynamicObjects.length; i++) {
         const obj = dynamicObjects[i];
@@ -242,7 +275,6 @@ function animate() {
     camera.position.lerp(targetCameraPos, 0.15); 
     camera.lookAt(player.mesh.position.x, player.mesh.position.y + 1.5, player.mesh.position.z);
 
-    // 更新時速表與小地圖箭頭
     if (speedEl) {
         const kmh = Math.round(Math.abs(player.currentSpeed) * 4.5);
         speedEl.innerHTML = `${kmh}<span>KM/H</span>`;

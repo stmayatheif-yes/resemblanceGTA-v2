@@ -3,6 +3,7 @@ import * as CANNON from 'cannon-es';
 import { Player } from './player.js';
 import { City } from './city.js';
 import { MissionManager } from './mission.js';
+import { TrafficManager } from './traffic.js';
 
 // 1. Three.js 場景與相機
 const scene = new THREE.Scene();
@@ -50,8 +51,11 @@ world.broadphase = new CANNON.SAPBroadphase(world);
 const groundMat = new CANNON.Material('ground');
 const playerMat = new CANNON.Material('player');
 const boxMatPhys = new CANNON.Material('box');
+const trafficMat = new CANNON.Material('traffic');
 
 world.addContactMaterial(new CANNON.ContactMaterial(groundMat, playerMat, { friction: 0, restitution: 0.1 }));
+world.addContactMaterial(new CANNON.ContactMaterial(groundMat, trafficMat, { friction: 0, restitution: 0.1 })); // 【新增】
+world.addContactMaterial(new CANNON.ContactMaterial(playerMat, trafficMat, { friction: 0.2, restitution: 0.25 })); // 【新增】玩家撞 AI 車有真實彈性
 world.addContactMaterial(new CANNON.ContactMaterial(groundMat, boxMatPhys, { friction: 0.35, restitution: 0.2 }));
 world.addContactMaterial(new CANNON.ContactMaterial(playerMat, boxMatPhys, { friction: 0.2, restitution: 0.1 }));
 
@@ -62,6 +66,7 @@ world.addBody(groundBody);
 // 3. 生成城市與任務系統
 const city = new City(scene, world);
 const missionManager = new MissionManager(scene, city.step, city.gridRadius);
+const trafficManager = new TrafficManager(scene, world, city.step, city.gridRadius, trafficMat);
 
 // 4. 動態障礙物 (箱子)
 const dynamicObjects = [];
@@ -246,6 +251,10 @@ function animate() {
 
     updateDayNightCycle(dt, player.mesh.position);
     missionManager.update(dt, player.mesh.position, mapRadius);
+
+    // 判斷目前是否為夜晚（與日夜循環同步）
+const isNight = Math.sin(dayTime * Math.PI * 2) < -0.15;
+trafficManager.update(dt, player.mesh.position, isNight);
 
     for (let i = 0; i < dynamicObjects.length; i++) {
         const obj = dynamicObjects[i];

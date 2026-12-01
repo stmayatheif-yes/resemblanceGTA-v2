@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Web GTA 3D - Free Camera v0.5</title>
+    <title>Web GTA 3D - City & Minimap</title>
     <style>
         body { 
             margin: 0; overflow: hidden; background-color: #87CEEB; 
@@ -27,67 +27,44 @@
         #boost-btn.active { background: rgba(255, 100, 100, 1); transform: scale(0.95); }
 
         /* 右上角小地圖外框 */
-#minimap-border {
-    position: absolute;
-    top: 15px;
-    right: 15px;
-    width: 140px;
-    height: 140px;
-    border: 3px solid rgba(255, 255, 255, 0.85);
-    border-radius: 50%;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-    pointer-events: none;
-    z-index: 25;
-    overflow: hidden;
-}
+        #minimap-border {
+            position: absolute; top: 15px; right: 15px;
+            width: 140px; height: 140px;
+            border: 3px solid rgba(255, 255, 255, 0.85);
+            border-radius: 50%;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+            pointer-events: none; z-index: 25;
+            overflow: hidden;
+        }
+        /* 小地圖正中央車頭指標 */
+        #minimap-arrow {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 0; height: 0;
+            border-left: 6px solid transparent;
+            border-right: 6px solid transparent;
+            border-bottom: 12px solid #ff3333;
+            filter: drop-shadow(0 0 2px white);
+        }
 
-/* 小地圖中央的車頭方向箭頭 */
-#minimap-arrow {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 0;
-    height: 0;
-    border-left: 6px solid transparent;
-    border-right: 6px solid transparent;
-    border-bottom: 12px solid #ff3333;
-    filter: drop-shadow(0 0 2px white);
-}
-
-/* 時速表 */
-#speedometer {
-    position: absolute;
-    bottom: 135px;
-    right: 35px;
-    color: white;
-    font-family: 'Courier New', monospace;
-    font-size: 22px;
-    font-weight: bold;
-    background: rgba(0, 0, 0, 0.6);
-    padding: 6px 14px;
-    border-radius: 10px;
-    border-left: 4px solid #ff3333;
-    pointer-events: none;
-    z-index: 25;
-}
-
-#speedometer span {
-    font-size: 12px;
-    color: #ccc;
-    margin-left: 4px;
-}
-    
+        /* 時速表 HUD */
+        #speedometer {
+            position: absolute; bottom: 135px; right: 35px;
+            color: white; font-family: 'Courier New', monospace;
+            font-size: 22px; font-weight: bold;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 6px 14px; border-radius: 10px;
+            border-left: 4px solid #ff3333;
+            pointer-events: none; z-index: 25;
+        }
+        #speedometer span { font-size: 12px; color: #ccc; margin-left: 4px; }
     </style>
 </head>
 <body>
     <div id="info">PC: WASD/Shift | 滑鼠拖曳轉視角<br>手機: 左搖桿/右N2O | 右半邊螢幕滑動轉視角</div>
     <button id="boost-btn">N2O</button>
-
-    <div id="minimap-border">
-    <div id="minimap-arrow"></div>
-</div>
-<div id="speedometer">0<span>KM/H</span></div>
+    <div id="minimap-border"><div id="minimap-arrow"></div></div>
+    <div id="speedometer">0<span>KM/H</span></div>
 
     <script type="importmap">
         {

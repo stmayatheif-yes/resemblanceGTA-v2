@@ -12,6 +12,8 @@ export class Player {
         
         this._createVisualModel();
         this._createPhysicsBody();
+
+        this.currentSpeed = 0;
         
         this.world.addBody(this.body);
     }
@@ -84,6 +86,7 @@ export class Player {
         const clampedForwardSpeed = Math.max(-maxSpeed / 2, Math.min(maxSpeed, nextForwardSpeed));
         
         const finalForwardSpeed = input.y === 0 ? currentSpeed * 0.96 : clampedForwardSpeed;
+        this.currentSpeed = finalForwardSpeed;
         const finalLateralSpeed = lateralSpeed * Math.max(0, 1 - grip * (1 / 60));
 
         const vy = this.body.velocity.y;

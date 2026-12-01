@@ -28,6 +28,7 @@ dirLight.shadow.camera.right = 50;
 dirLight.shadow.camera.top = 50;
 dirLight.shadow.camera.bottom = -50;
 scene.add(dirLight);
+scene.add(dirLight.target); // 新增這行：讓平行光目標點可以動態更新
 
 // 2. Cannon-es 物理世界
 const world = new CANNON.World();
@@ -177,37 +178,48 @@ renderer.domElement.addEventListener('touchend', () => isTouchDragging = false);
 // ==========================================
 // 6. 主迴圈
 // ==========================================
+const clock = new THREE.Clock();
+
 function animate() {
     requestAnimationFrame(animate);
 
-    world.step(1 / 60); 
+    // 1. 取得真實幀間隔時間（限制最大 0.1 秒，避免切換分頁回來物理炸開）
+    const dt = Math.min(clock.getDelta(), 0.1);
+    world.step(1 / 60, dt, 3); 
+    
     player.update(input);
 
+    // 2. 讓方向光與陰影範圍永遠跟著玩家移動
+    dirLight.position.set(
+        player.mesh.position.x + 20,
+        player.mesh.position.y + 40,
+        player.mesh.position.z + 20
+    );
+    dirLight.target.position.copy(player.mesh.position);
+
+    // 3. 同步動態障礙物
     for (let i = 0; i < dynamicObjects.length; i++) {
         const obj = dynamicObjects[i];
         obj.mesh.position.copy(obj.body.position);
         obj.mesh.quaternion.copy(obj.body.quaternion);
     }
 
-    // --- 相機位置計算 (球座標系) ---
-    // 總水平角 = 玩家車頭朝向 + 玩家手動偏移
-    const playerYaw = player.mesh.rotation.y; 
+    // 4. 修正相機位置（從 player.forwardVec 算精準角度，並置於車尾後方）
+    const playerYaw = Math.atan2(player.forwardVec.x, player.forwardVec.z);
     const totalYaw = playerYaw + cameraYawOffset;
 
-    // 計算相機相對玩家的 3D 偏移量
-    const offsetX = cameraDistance * Math.cos(cameraPitch) * Math.sin(totalYaw);
+    // 加上負號，確保相機在車尾後方 (-Z) 而非車頭前方 (+Z)
+    const offsetX = -cameraDistance * Math.cos(cameraPitch) * Math.sin(totalYaw);
     const offsetY = cameraDistance * Math.sin(cameraPitch);
-    const offsetZ = cameraDistance * Math.cos(cameraPitch) * Math.cos(totalYaw);
+    const offsetZ = -cameraDistance * Math.cos(cameraPitch) * Math.cos(totalYaw);
 
     const targetCameraPos = new THREE.Vector3(
         player.mesh.position.x + offsetX,
-        player.mesh.position.y + offsetY,
+        Math.max(0.8, player.mesh.position.y + offsetY), // 防止相機往下轉時穿進地板底下
         player.mesh.position.z + offsetZ
     );
 
-    // 平滑跟隨
     camera.position.lerp(targetCameraPos, 0.15); 
-    // 相機看著玩家車頂上方一點
     camera.lookAt(player.mesh.position.x, player.mesh.position.y + 1.5, player.mesh.position.z);
 
     renderer.render(scene, camera);

@@ -6,8 +6,10 @@ export class Player {
         this.scene = scene;
         this.world = world;
         
-        this._forwardVec = new CANNON.Vec3(0, 0, 1);
+        this.forwardVec = new CANNON.Vec3(0, 0, 1); // 改為公開屬性，方便 main.js 讀取相機角度
+        this._rightVec = new CANNON.Vec3(1, 0, 0);
         this._forceVec = new CANNON.Vec3();
+        this._lateralForceVec = new CANNON.Vec3();
         
         this._createVisualModel();
         this._createPhysicsBody();

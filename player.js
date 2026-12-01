@@ -57,16 +57,17 @@ export class Player {
             shape: shape,
             position: new CANNON.Vec3(0, 2, 0),
             linearDamping: 0.3
+            allowSleep: false
         });
         
         this.body.angularFactor.set(0, 1, 0);
     }
 
     update(input) {
-        const maxSpeed = input.boost ? 45 : 25;
-        const acceleration = input.boost ? 40 : 20;
+        const maxSpeed = input.boost ? 50 : 30;
+        const acceleration = input.boost ? 80 : 45;
         const turnSpeed = 2.5;
-        const grip = 6.0; // 輪胎側向抓地力（數值越大越不打滑，想甩尾可調降至 2.5~3.5）
+        const grip = 5.0; // 輪胎側向抓地力（數值越大越不打滑，想甩尾可調降至 2.5~3.5）
 
         // 1. 取得世界座標下的車頭前進方向與右側方向
         this.forwardVec.set(0, 0, 1);

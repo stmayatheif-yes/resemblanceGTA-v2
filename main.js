@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { Player } from './player.js';
+import { City } from './city.js';
 
 // 1. Three.js 場景
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87CEEB);
-scene.fog = new THREE.Fog(0x87CEEB, 50, 200);
+scene.fog = new THREE.Fog(0x87CEEB, 80, 260); // 稍微拉遠霧氣，讓城市天際線更清楚
 
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -15,59 +16,55 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 // 光照
-scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+scene.add(new THREE.AmbientLight(0xffffff, 0.65));
 const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
-dirLight.position.set(20, 40, 20);
+dirLight.position.set(30, 60, 30);
 dirLight.castShadow = true;
 dirLight.shadow.mapSize.width = 1024;
 dirLight.shadow.mapSize.height = 1024;
 dirLight.shadow.camera.near = 0.5;
-dirLight.shadow.camera.far = 100;
-dirLight.shadow.camera.left = -50;
-dirLight.shadow.camera.right = 50;
-dirLight.shadow.camera.top = 50;
-dirLight.shadow.camera.bottom = -50;
+dirLight.shadow.camera.far = 160;
+dirLight.shadow.camera.left = -70;
+dirLight.shadow.camera.right = 70;
+dirLight.shadow.camera.top = 70;
+dirLight.shadow.camera.bottom = -70;
 scene.add(dirLight);
 scene.add(dirLight.target);
 
 // 2. Cannon-es 物理世界
 const world = new CANNON.World();
 world.gravity.set(0, -9.82, 0);
-world.broadphase = new CANNON.NaiveBroadphase();
-world.defaultContactMaterial.friction = 0.4; // 恢復基礎摩擦力，讓箱子能在地上煞停
+world.broadphase = new CANNON.SAPBroadphase(world); // 城市物體變多，改用更高效的 SAP 碰撞檢測
+world.defaultContactMaterial.friction = 0.4;
 world.defaultContactMaterial.restitution = 0.1;
 
+// 物理無限大地面
 const groundBody = new CANNON.Body({ mass: 0, shape: new CANNON.Plane() });
 groundBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
 world.addBody(groundBody);
 
-const groundMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(400, 400),
-    new THREE.MeshStandardMaterial({ color: 0x445544 })
-);
-groundMesh.rotation.x = -Math.PI / 2;
-groundMesh.receiveShadow = true;
-scene.add(groundMesh);
+// 3. 生成城市街區與建築
+const city = new City(scene, world);
 
-// 3. 生成障礙物 (箱子)
+// 4. 生成動態障礙物 (放在前方十字路口車道上測試碰撞)
 const dynamicObjects = [];
-const boxGeo = new THREE.BoxGeometry(3, 3, 3);
+const boxGeo = new THREE.BoxGeometry(2.5, 2.5, 2.5);
 const boxMat = new THREE.MeshStandardMaterial({ color: 0xff8800 });
 
-for (let i = 0; i < 10; i++) {
+for (let i = 0; i < 6; i++) {
     const boxMesh = new THREE.Mesh(boxGeo, boxMat);
-    const startX = (i % 2 === 0 ? -4 : 4);
-    const startZ = 10 + i * 6;
-    boxMesh.position.set(startX, 1.5, startZ); 
+    const startX = (i % 2 === 0 ? -3 : 3);
+    const startZ = 15 + i * 8;
+    boxMesh.position.set(startX, 1.25, startZ); 
     boxMesh.castShadow = true;
     boxMesh.receiveShadow = true;
     scene.add(boxMesh);
 
     const boxBody = new CANNON.Body({
-        mass: 120,             // 增加重量，撞擊更有份量
-        linearDamping: 0.4,    // 增加線性阻尼，滑行一段距離就會停下
-        angularDamping: 0.4,   // 增加旋轉阻尼，避免無限翻滾
-        shape: new CANNON.Box(new CANNON.Vec3(1.5, 1.5, 1.5))
+        mass: 120,
+        linearDamping: 0.4,
+        angularDamping: 0.4,
+        shape: new CANNON.Box(new CANNON.Vec3(1.25, 1.25, 1.25))
     });
     boxBody.position.copy(boxMesh.position);
     world.addBody(boxBody);
@@ -75,11 +72,11 @@ for (let i = 0; i < 10; i++) {
     dynamicObjects.push({ 
         mesh: boxMesh, 
         body: boxBody, 
-        startPos: new CANNON.Vec3(startX, 1.5, startZ) 
+        startPos: new CANNON.Vec3(startX, 1.25, startZ) 
     });
 }
 
-// 4. 玩家與輸入系統
+// 5. 玩家與輸入系統
 const player = new Player(scene, world);
 const input = { x: 0, y: 0, boost: false };
 
@@ -119,7 +116,7 @@ boostBtn.addEventListener('mousedown', () => setBoost(true));
 boostBtn.addEventListener('mouseup', () => setBoost(false));
 boostBtn.addEventListener('mouseleave', () => setBoost(false));
 
-// 5. 第三人稱自由視角系統
+// 6. 第三人稱自由視角系統
 let cameraYawOffset = 0;
 let cameraPitch = 0.3;
 const cameraDistance = 15;
@@ -178,7 +175,7 @@ renderer.domElement.addEventListener('touchmove', (e) => {
 });
 renderer.domElement.addEventListener('touchend', () => isTouchDragging = false);
 
-// 6. 主迴圈
+// 7. 主迴圈
 const clock = new THREE.Clock();
 
 function animate() {
@@ -189,16 +186,15 @@ function animate() {
     player.update(input);
 
     dirLight.position.set(
-        player.mesh.position.x + 20,
-        player.mesh.position.y + 40,
-        player.mesh.position.z + 20
+        player.mesh.position.x + 30,
+        player.mesh.position.y + 60,
+        player.mesh.position.z + 30
     );
     dirLight.target.position.copy(player.mesh.position);
 
     for (let i = 0; i < dynamicObjects.length; i++) {
         const obj = dynamicObjects[i];
         
-        // 若箱子掉出邊界，自動重置回原位
         if (obj.body.position.y < -10) {
             obj.body.position.copy(obj.startPos);
             obj.body.velocity.set(0, 0, 0);

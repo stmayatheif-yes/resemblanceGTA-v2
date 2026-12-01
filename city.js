@@ -6,34 +6,29 @@ export class City {
         this.scene = scene;
         this.world = world;
 
-        // 城市網格參數設定
-        this.gridRadius = 4;       // 半徑格數 (4 代表 9x9 個街區，總範圍約 450m x 450m)
+        this.gridRadius = 4;       // 9x9 個街區
         this.blockSize = 36;       // 單一街區大小 (m)
         this.roadWidth = 14;       // 雙向馬路寬度 (m)
-        this.step = this.blockSize + this.roadWidth; // 50m 一個循環單元
+        this.step = this.blockSize + this.roadWidth; // 50m
 
         this._buildGroundAndRoads();
         this._buildRoadMarkings();
         this._buildBuildings();
+        this._buildStreetProps();
     }
 
-    // 1. 鋪設柏油路底層與人行道街區基座
     _buildGroundAndRoads() {
         const totalSize = (this.gridRadius * 2 + 2) * this.step;
 
-        // 柏油路面 (作為整個城市的底板)
         const roadGeo = new THREE.PlaneGeometry(totalSize, totalSize);
         const roadMat = new THREE.MeshStandardMaterial({ 
-            color: 0x2c2e33, 
-            roughness: 0.85, 
-            metalness: 0.1 
+            color: 0x2c2e33, roughness: 0.85, metalness: 0.1 
         });
         const roadMesh = new THREE.Mesh(roadGeo, roadMat);
         roadMesh.rotation.x = -Math.PI / 2;
         roadMesh.receiveShadow = true;
         this.scene.add(roadMesh);
 
-        // 街區人行道水泥基座 (比路面高出 0.15m，做出路緣石立體感)
         const blockCount = (this.gridRadius * 2 + 1) ** 2;
         const sidewalkGeo = new THREE.BoxGeometry(this.blockSize, 0.3, this.blockSize);
         const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x8a8d91, roughness: 0.9 });
@@ -43,40 +38,28 @@ export class City {
         const dummy = new THREE.Object3D();
         let idx = 0;
 
-        // 街區中心偏移半個 step，確保 (0, 0) 原點是十字路口
         for (let gx = -this.gridRadius; gx <= this.gridRadius; gx++) {
             for (let gz = -this.gridRadius; gz <= this.gridRadius; gz++) {
-                const centerX = (gx + 0.5) * this.step;
-                const centerZ = (gz + 0.5) * this.step;
-
-                dummy.position.set(centerX, 0.15, centerZ);
-                dummy.scale.set(1, 1, 1);
+                dummy.position.set((gx + 0.5) * this.step, 0.15, (gz + 0.5) * this.step);
                 dummy.updateMatrix();
                 sidewalkInstanced.setMatrixAt(idx++, dummy.matrix);
             }
         }
-
         sidewalkInstanced.instanceMatrix.needsUpdate = true;
         this.scene.add(sidewalkInstanced);
     }
 
-    // 2. 使用 InstancedMesh 繪製道路中央黃色雙實線與白色分隔線
     _buildRoadMarkings() {
         const linePositions = [];
         const range = this.gridRadius + 1;
 
         for (let i = -range; i <= range; i++) {
             const roadCoord = i * this.step;
-
-            // 沿著 Z 軸方向的道路標線
             for (let z = -range * this.step; z <= range * this.step; z += 6) {
-                // 避開十字路口中央
                 if (Math.abs(z % this.step) > this.roadWidth * 0.55) {
                     linePositions.push({ x: roadCoord, z: z, rotY: 0 });
                 }
             }
-
-            // 沿著 X 軸方向的道路標線
             for (let x = -range * this.step; x <= range * this.step; x += 6) {
                 if (Math.abs(x % this.step) > this.roadWidth * 0.55) {
                     linePositions.push({ x: x, z: roadCoord, rotY: Math.PI / 2 });
@@ -95,66 +78,75 @@ export class City {
             dummy.updateMatrix();
             lineInstanced.setMatrixAt(index, dummy.matrix);
         });
-
         lineInstanced.instanceMatrix.needsUpdate = true;
         this.scene.add(lineInstanced);
     }
 
-    // 3. 在每個街區生成 4 棟隨機高度與色調的建築物 + 物理剛體
+    // 程式化生成建築窗戶貼圖（支援夜晚亮燈效果）
+    _createWindowTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, 64, 128);
+
+        for (let y = 8; y < 120; y += 16) {
+            for (let x = 8; x < 56; x += 14) {
+                if (Math.random() > 0.35) {
+                    ctx.fillStyle = Math.random() > 0.2 ? '#ffeaa7' : '#74b9ff';
+                    ctx.fillRect(x, y, 8, 10);
+                }
+            }
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(2, 4);
+        return tex;
+    }
+
     _buildBuildings() {
         const buildingsData = [];
-        const palette = [
-            0x4a6b82, // 鋼鐵藍
-            0x7a8b99, // 灰藍玻璃
-            0x9e8c78, // 暖灰石材
-            0x5c6670, // 深岩灰
-            0xb5a695, // 淺米白建築
-            0x3b4d5e  // 摩天大樓深藍
-        ];
+        const palette = [0x4a6b82, 0x7a8b99, 0x9e8c78, 0x5c6670, 0xb5a695, 0x3b4d5e];
 
-        // 預先計算所有建築的座標與尺寸
         for (let gx = -this.gridRadius; gx <= this.gridRadius; gx++) {
             for (let gz = -this.gridRadius; gz <= this.gridRadius; gz++) {
                 const blockCenterX = (gx + 0.5) * this.step;
                 const blockCenterZ = (gz + 0.5) * this.step;
-
-                // 每個街區切分為 2x2 四個象限，各自蓋一棟建築（留出人行道邊緣）
-                const offsets = [
-                    [-8.5, -8.5],
-                    [8.5, -8.5],
-                    [-8.5, 8.5],
-                    [8.5, 8.5]
-                ];
+                const offsets = [[-8.5, -8.5], [8.5, -8.5], [-8.5, 8.5], [8.5, 8.5]];
 
                 offsets.forEach(([ox, oz]) => {
-                    // 隨機留約 10% 空地作為城市廣場/停車場，增加視覺變化
                     if (Math.random() < 0.1) return;
-
                     const width = 12 + Math.random() * 3.5;
                     const depth = 12 + Math.random() * 3.5;
-                    // 越靠近市中心，大樓越高
                     const distFromCenter = Math.hypot(gx, gz);
                     const maxHeight = Math.max(22, 65 - distFromCenter * 8);
                     const height = 14 + Math.random() * maxHeight;
 
-                    const x = blockCenterX + ox;
-                    const z = blockCenterZ + oz;
-                    const colorHex = palette[Math.floor(Math.random() * palette.length)];
-
-                    buildingsData.push({ x, z, width, height, depth, colorHex });
+                    buildingsData.push({
+                        x: blockCenterX + ox,
+                        z: blockCenterZ + oz,
+                        width, height, depth,
+                        colorHex: palette[Math.floor(Math.random() * palette.length)]
+                    });
                 });
             }
         }
 
-        // 建立單位立方體 (1x1x1)，透過 InstancedMesh 的 scale 縮放成不同尺寸大樓
+        const windowTex = this._createWindowTexture();
         const buildingGeo = new THREE.BoxGeometry(1, 1, 1);
-        const buildingMat = new THREE.MeshStandardMaterial({
+        this.buildingMat = new THREE.MeshStandardMaterial({
             color: 0xffffff,
             roughness: 0.5,
-            metalness: 0.25
+            metalness: 0.25,
+            emissive: new THREE.Color(0xffdd88),
+            emissiveMap: windowTex,
+            emissiveIntensity: 0 // 白天窗戶不發光，夜晚自動亮起
         });
 
-        const buildingInstanced = new THREE.InstancedMesh(buildingGeo, buildingMat, buildingsData.length);
+        const buildingInstanced = new THREE.InstancedMesh(buildingGeo, this.buildingMat, buildingsData.length);
         buildingInstanced.castShadow = true;
         buildingInstanced.receiveShadow = true;
 
@@ -162,28 +154,113 @@ export class City {
         const color = new THREE.Color();
 
         buildingsData.forEach((b, i) => {
-            // 視覺網格矩陣
             dummy.position.set(b.x, b.height / 2 + 0.3, b.z);
             dummy.scale.set(b.width, b.height, b.depth);
             dummy.updateMatrix();
             buildingInstanced.setMatrixAt(i, dummy.matrix);
 
-            // 獨立建築顏色
             color.setHex(b.colorHex);
             buildingInstanced.setColorAt(i, color);
 
-            // 物理靜態剛體 (mass: 0 代表不可移動的建築牆壁)
             const shape = new CANNON.Box(new CANNON.Vec3(b.width / 2, b.height / 2, b.depth / 2));
-            const body = new CANNON.Body({
+            this.world.addBody(new CANNON.Body({
                 mass: 0,
                 shape: shape,
                 position: new CANNON.Vec3(b.x, b.height / 2 + 0.3, b.z)
-            });
-            this.world.addBody(body);
+            }));
         });
 
         buildingInstanced.instanceMatrix.needsUpdate = true;
         if (buildingInstanced.instanceColor) buildingInstanced.instanceColor.needsUpdate = true;
         this.scene.add(buildingInstanced);
+    }
+
+    // 4. 使用 InstancedMesh 批次生成路燈與行道樹
+    _buildStreetProps() {
+        const lampPositions = [];
+        const treePositions = [];
+        const edge = this.blockSize / 2 - 1.2; // 放在人行道邊緣
+
+        for (let gx = -this.gridRadius; gx <= this.gridRadius; gx++) {
+            for (let gz = -this.gridRadius; gz <= this.gridRadius; gz++) {
+                const cx = (gx + 0.5) * this.step;
+                const cz = (gz + 0.5) * this.step;
+
+                // 四個街角放路燈
+                lampPositions.push(
+                    { x: cx - edge, z: cz - edge },
+                    { x: cx + edge, z: cz - edge },
+                    { x: cx - edge, z: cz + edge },
+                    { x: cx + edge, z: cz + edge }
+                );
+
+                // 四邊中點放行道樹
+                treePositions.push(
+                    { x: cx, z: cz - edge },
+                    { x: cx, z: cz + edge },
+                    { x: cx - edge, z: cz },
+                    { x: cx + edge, z: cz }
+                );
+            }
+        }
+
+        const dummy = new THREE.Object3D();
+
+        // 路燈燈桿
+        const poleGeo = new THREE.CylinderGeometry(0.12, 0.16, 6.5, 8);
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.7 });
+        const poleInst = new THREE.InstancedMesh(poleGeo, poleMat, lampPositions.length);
+
+        // 路燈發光燈罩（夜晚自動變亮）
+        const bulbGeo = new THREE.SphereGeometry(0.45, 8, 8);
+        this.bulbMat = new THREE.MeshBasicMaterial({ color: 0xcccccc });
+        const bulbInst = new THREE.InstancedMesh(bulbGeo, this.bulbMat, lampPositions.length);
+
+        lampPositions.forEach((p, i) => {
+            dummy.position.set(p.x, 3.55, p.z);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            poleInst.setMatrixAt(i, dummy.matrix);
+
+            dummy.position.set(p.x, 6.9, p.z);
+            dummy.updateMatrix();
+            bulbInst.setMatrixAt(i, dummy.matrix);
+        });
+        poleInst.instanceMatrix.needsUpdate = true;
+        bulbInst.instanceMatrix.needsUpdate = true;
+        this.scene.add(poleInst, bulbInst);
+
+        // 行道樹樹幹與樹冠
+        const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2.5, 6);
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033 });
+        const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treePositions.length);
+
+        const crownGeo = new THREE.DodecahedronGeometry(1.8, 0);
+        const crownMat = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.8 });
+        const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, treePositions.length);
+        crownInst.castShadow = true;
+
+        treePositions.forEach((p, i) => {
+            dummy.position.set(p.x, 1.55, p.z);
+            dummy.updateMatrix();
+            trunkInst.setMatrixAt(i, dummy.matrix);
+
+            dummy.position.set(p.x, 3.8, p.z);
+            dummy.updateMatrix();
+            crownInst.setMatrixAt(i, dummy.matrix);
+        });
+        trunkInst.instanceMatrix.needsUpdate = true;
+        crownInst.instanceMatrix.needsUpdate = true;
+        this.scene.add(trunkInst, crownInst);
+    }
+
+    // 根據夜晚程度 (0 = 正午, 1 = 深夜) 切換城市燈光
+    updateNightFactor(nightFactor) {
+        if (this.buildingMat) {
+            this.buildingMat.emissiveIntensity = nightFactor * 1.1;
+        }
+        if (this.bulbMat) {
+            this.bulbMat.color.setHex(nightFactor > 0.45 ? 0xffe066 : 0xbbbbbb);
+        }
     }
 }

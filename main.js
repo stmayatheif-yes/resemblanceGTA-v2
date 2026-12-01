@@ -6,7 +6,7 @@ import { City } from './city.js';
 // 1. Three.js 場景
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87CEEB);
-scene.fog = new THREE.Fog(0x87CEEB, 80, 260); // 稍微拉遠霧氣，讓城市天際線更清楚
+scene.fog = new THREE.Fog(0x87CEEB, 80, 260);
 
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -31,22 +31,42 @@ dirLight.shadow.camera.bottom = -70;
 scene.add(dirLight);
 scene.add(dirLight.target);
 
-// 2. Cannon-es 物理世界
+// 2. Cannon-es 物理世界與獨立材質
 const world = new CANNON.World();
 world.gravity.set(0, -9.82, 0);
-world.broadphase = new CANNON.SAPBroadphase(world); // 城市物體變多，改用更高效的 SAP 碰撞檢測
-world.defaultContactMaterial.friction = 0.18;
-world.defaultContactMaterial.restitution = 0.15;
+world.broadphase = new CANNON.SAPBroadphase(world);
+
+const groundMat = new CANNON.Material('ground');
+const playerMat = new CANNON.Material('player');
+const boxMatPhys = new CANNON.Material('box');
+
+// 車子與地面：摩擦力 0（保證車子順暢起步不卡死）
+world.addContactMaterial(new CANNON.ContactMaterial(groundMat, playerMat, {
+    friction: 0,
+    restitution: 0.1
+}));
+
+// 箱子與地面：摩擦力 0.35（撞飛後自然翻滾煞停，不會滑出地圖）
+world.addContactMaterial(new CANNON.ContactMaterial(groundMat, boxMatPhys, {
+    friction: 0.35,
+    restitution: 0.2
+}));
+
+// 車子與箱子：低彈性（低速可推動，高速撞飛但不會像彈珠彈上天）
+world.addContactMaterial(new CANNON.ContactMaterial(playerMat, boxMatPhys, {
+    friction: 0.2,
+    restitution: 0.1
+}));
 
 // 物理無限大地面
-const groundBody = new CANNON.Body({ mass: 0, shape: new CANNON.Plane() });
+const groundBody = new CANNON.Body({ mass: 0, shape: new CANNON.Plane(), material: groundMat });
 groundBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
 world.addBody(groundBody);
 
 // 3. 生成城市街區與建築
 const city = new City(scene, world);
 
-// 4. 生成動態障礙物 (放在前方十字路口車道上測試碰撞)
+// 4. 生成動態障礙物 (箱子)
 const dynamicObjects = [];
 const boxGeo = new THREE.BoxGeometry(2.5, 2.5, 2.5);
 const boxMat = new THREE.MeshStandardMaterial({ color: 0xff8800 });
@@ -61,9 +81,10 @@ for (let i = 0; i < 6; i++) {
     scene.add(boxMesh);
 
     const boxBody = new CANNON.Body({
-        mass: 35,
-        linearDamping: 0.12,
-        angularDamping: 0.25,
+        mass: 60,
+        material: boxMatPhys,
+        linearDamping: 0.25,
+        angularDamping: 0.3,
         shape: new CANNON.Box(new CANNON.Vec3(1.25, 1.25, 1.25))
     });
     boxBody.position.copy(boxMesh.position);
@@ -77,7 +98,7 @@ for (let i = 0; i < 6; i++) {
 }
 
 // 5. 玩家與輸入系統
-const player = new Player(scene, world);
+const player = new Player(scene, world, playerMat);
 const input = { x: 0, y: 0, boost: false };
 
 // PC 鍵盤

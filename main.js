@@ -34,7 +34,7 @@ scene.add(dirLight.target);
 const world = new CANNON.World();
 world.gravity.set(0, -9.82, 0);
 world.broadphase = new CANNON.NaiveBroadphase();
-world.defaultContactMaterial.friction = 0;
+world.defaultContactMaterial.friction = 0.4; // 恢復基礎摩擦力，讓箱子能在地上煞停
 world.defaultContactMaterial.restitution = 0.1;
 
 const groundBody = new CANNON.Body({ mass: 0, shape: new CANNON.Plane() });
@@ -56,19 +56,27 @@ const boxMat = new THREE.MeshStandardMaterial({ color: 0xff8800 });
 
 for (let i = 0; i < 10; i++) {
     const boxMesh = new THREE.Mesh(boxGeo, boxMat);
-    boxMesh.position.set((i % 2 === 0 ? -4 : 4), 1.5, 10 + i * 6); 
+    const startX = (i % 2 === 0 ? -4 : 4);
+    const startZ = 10 + i * 6;
+    boxMesh.position.set(startX, 1.5, startZ); 
     boxMesh.castShadow = true;
     boxMesh.receiveShadow = true;
     scene.add(boxMesh);
 
     const boxBody = new CANNON.Body({
-        mass: 50,
+        mass: 120,             // 增加重量，撞擊更有份量
+        linearDamping: 0.4,    // 增加線性阻尼，滑行一段距離就會停下
+        angularDamping: 0.4,   // 增加旋轉阻尼，避免無限翻滾
         shape: new CANNON.Box(new CANNON.Vec3(1.5, 1.5, 1.5))
     });
     boxBody.position.copy(boxMesh.position);
     world.addBody(boxBody);
     
-    dynamicObjects.push({ mesh: boxMesh, body: boxBody });
+    dynamicObjects.push({ 
+        mesh: boxMesh, 
+        body: boxBody, 
+        startPos: new CANNON.Vec3(startX, 1.5, startZ) 
+    });
 }
 
 // 4. 玩家與輸入系統
@@ -189,6 +197,15 @@ function animate() {
 
     for (let i = 0; i < dynamicObjects.length; i++) {
         const obj = dynamicObjects[i];
+        
+        // 若箱子掉出邊界，自動重置回原位
+        if (obj.body.position.y < -10) {
+            obj.body.position.copy(obj.startPos);
+            obj.body.velocity.set(0, 0, 0);
+            obj.body.angularVelocity.set(0, 0, 0);
+            obj.body.quaternion.set(0, 0, 0, 1);
+        }
+
         obj.mesh.position.copy(obj.body.position);
         obj.mesh.quaternion.copy(obj.body.quaternion);
     }

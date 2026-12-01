@@ -35,8 +35,8 @@ scene.add(dirLight.target);
 const world = new CANNON.World();
 world.gravity.set(0, -9.82, 0);
 world.broadphase = new CANNON.SAPBroadphase(world); // 城市物體變多，改用更高效的 SAP 碰撞檢測
-world.defaultContactMaterial.friction = 0.4;
-world.defaultContactMaterial.restitution = 0.1;
+world.defaultContactMaterial.friction = 0.18;
+world.defaultContactMaterial.restitution = 0.15;
 
 // 物理無限大地面
 const groundBody = new CANNON.Body({ mass: 0, shape: new CANNON.Plane() });
@@ -61,9 +61,9 @@ for (let i = 0; i < 6; i++) {
     scene.add(boxMesh);
 
     const boxBody = new CANNON.Body({
-        mass: 120,
-        linearDamping: 0.4,
-        angularDamping: 0.4,
+        mass: 35,
+        linearDamping: 0.12,
+        angularDamping: 0.25,
         shape: new CANNON.Box(new CANNON.Vec3(1.25, 1.25, 1.25))
     });
     boxBody.position.copy(boxMesh.position);

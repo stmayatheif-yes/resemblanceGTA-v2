@@ -66,18 +66,33 @@ export class Player {
         const maxSpeed = input.boost ? 45 : 25;
         const acceleration = input.boost ? 40 : 20;
         const turnSpeed = 2.5;
+        const grip = 6.0; // 輪胎側向抓地力（數值越大越不打滑，想甩尾可調降至 2.5~3.5）
 
-        this.body.vectorToWorldFrame(this._forwardVec, this._forwardVec);
-        const currentSpeed = this.body.velocity.dot(this._forwardVec);
+        // 1. 取得世界座標下的車頭前進方向與右側方向
+        this.forwardVec.set(0, 0, 1);
+        this.body.vectorToWorldFrame(this.forwardVec, this.forwardVec);
 
+        this._rightVec.set(1, 0, 0);
+        this.body.vectorToWorldFrame(this._rightVec, this._rightVec);
+
+        // 2. 計算前進速度與側向滑移速度
+        const currentSpeed = this.body.velocity.dot(this.forwardVec);
+        const lateralSpeed = this.body.velocity.dot(this._rightVec);
+
+        // 3. 施加側向摩擦力（消除像氣墊船一樣的橫向漂移）
+        this._lateralForceVec.copy(this._rightVec).scale(-lateralSpeed * this.body.mass * grip);
+        this.body.applyForce(this._lateralForceVec);
+
+        // 4. 前進 / 倒車推力
         if (input.y !== 0) {
             if ((input.y > 0 && currentSpeed < maxSpeed) || (input.y < 0 && currentSpeed > -maxSpeed / 2)) {
                 const forceMag = acceleration * input.y * this.body.mass;
-                this._forceVec.copy(this._forwardVec).scale(forceMag);
+                this._forceVec.copy(this.forwardVec).scale(forceMag);
                 this.body.applyForce(this._forceVec);
             }
         }
 
+        // 5. 轉向控制
         const speedFactor = Math.min(Math.abs(currentSpeed) / 10, 1);
         if (Math.abs(currentSpeed) > 0.5) {
             const turnDirection = currentSpeed > 0 ? 1 : -1;
@@ -86,9 +101,11 @@ export class Player {
             this.body.angularVelocity.y *= 0.9;
         }
 
+        // 6. 同步視覺模型
         this.mesh.position.copy(this.body.position);
         this.mesh.quaternion.copy(this.body.quaternion);
         
+        // 掉出地圖重置
         if (this.body.position.y < -10) {
             this.body.position.set(0, 5, 0);
             this.body.velocity.set(0, 0, 0);

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Web GTA 3D - Free Camera v0.5</title>
+    <style>
+        body { 
+            margin: 0; overflow: hidden; background-color: #87CEEB; 
+            touch-action: none; overscroll-behavior: none;
+            user-select: none; -webkit-user-select: none; 
+        }
+        #info {
+            position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+            color: white; font-family: Arial, sans-serif; font-size: 14px;
+            background: rgba(0,0,0,0.6); padding: 8px 15px; border-radius: 20px;
+            text-align: center; z-index: 20; pointer-events: none;
+        }
+        #boost-btn {
+            position: absolute; bottom: 40px; right: 40px;
+            width: 80px; height: 80px; border-radius: 50%;
+            background: rgba(255, 50, 50, 0.7); border: 3px solid white;
+            color: white; font-size: 20px; font-weight: bold;
+            display: flex; align-items: center; justify-content: center;
+            z-index: 30; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        #boost-btn.active { background: rgba(255, 100, 100, 1); transform: scale(0.95); }
+    </style>
+</head>
+<body>
+    <div id="info">PC: WASD/Shift | 滑鼠拖曳轉視角<br>手機: 左搖桿/右N2O | 右半邊螢幕滑動轉視角</div>
+    <button id="boost-btn">N2O</button>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
+            }
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/nipplejs@0.10.1/dist/nipplejs.min.js"></script>
+    <script type="module" src="main.js"></script>
+</body>
+</html>

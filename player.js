@@ -12,6 +12,7 @@ export class Player {
         this._rightVec = new CANNON.Vec3(1, 0, 0);
         
         this._createVisualModel();
+        this._createHeadlights();
         this._createPhysicsBody();
         
         this.world.addBody(this.body);
@@ -47,7 +48,39 @@ export class Player {
             this.mesh.add(wheel);
         });
 
+        // 車頭燈燈罩與紅色煞車尾燈
+        const lampGeo = new THREE.BoxGeometry(0.35, 0.2, 0.1);
+        this.frontLampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        this.rearLampMat = new THREE.MeshBasicMaterial({ color: 0x880000 });
+
+        [-0.65, 0.65].forEach(x => {
+            const fl = new THREE.Mesh(lampGeo, this.frontLampMat);
+            fl.position.set(x, 0.65, 2.26);
+            this.mesh.add(fl);
+
+            const rl = new THREE.Mesh(lampGeo, this.rearLampMat);
+            rl.position.set(x, 0.65, -2.26);
+            this.mesh.add(rl);
+        });
+
         this.scene.add(this.mesh);
+    }
+
+    // 建立真實照射路面的跑車頭燈
+    _createHeadlights() {
+        this.headlight = new THREE.SpotLight(0xfff5cc, 0, 55, Math.PI / 4, 0.4, 1);
+        this.headlight.position.set(0, 1.0, 2.2);
+        this.headlightTarget = new THREE.Object3D();
+        this.headlightTarget.position.set(0, 0.2, 20);
+
+        this.mesh.add(this.headlight);
+        this.mesh.add(this.headlightTarget);
+        this.headlight.target = this.headlightTarget;
+    }
+
+    setHeadlightsOn(isOn) {
+        this.headlight.intensity = isOn ? 4.5 : 0;
+        this.frontLampMat.color.setHex(isOn ? 0xffffcc : 0xaaaaaa);
     }
 
     _createPhysicsBody() {
@@ -60,7 +93,6 @@ export class Player {
             linearDamping: 0.2,
             allowSleep: false
         });
-        
         this.body.angularFactor.set(0, 1, 0);
     }
 
@@ -87,6 +119,9 @@ export class Player {
         const finalForwardSpeed = input.y === 0 ? currentSpeed * 0.96 : clampedForwardSpeed;
         const finalLateralSpeed = lateralSpeed * Math.max(0, 1 - grip * (1 / 60));
         this.currentSpeed = finalForwardSpeed;
+
+        // 倒車或減速時亮起紅色煞車尾燈
+        this.rearLampMat.color.setHex(input.y < 0 ? 0xff1111 : 0x660000);
 
         const vy = this.body.velocity.y;
         this.body.velocity.set(

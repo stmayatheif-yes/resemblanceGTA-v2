@@ -9,6 +9,18 @@ scene.background = new THREE.Color(0x87CEEB);
 scene.fog = new THREE.Fog(0x87CEEB, 80, 260);
 
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+const mapRadius = 60;
+
+const minimapCamera = new THREE.OrthographicCamera(
+    -mapRadius,
+    mapRadius,
+    mapRadius,
+    -mapRadius,
+    1,
+    300
+);
+
+minimapCamera.up.set(0, 0, -1);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -243,7 +255,51 @@ function animate() {
     camera.position.lerp(targetCameraPos, 0.15); 
     camera.lookAt(player.mesh.position.x, player.mesh.position.y + 1.5, player.mesh.position.z);
 
-    renderer.render(scene, camera);
+    // 更新時速表
+const kmh = Math.round(Math.abs(player.currentSpeed) * 4.5);
+speedEl.innerHTML = `${kmh}<span>KM/H</span>`;
+
+// 更新小地圖中央箭頭方向
+minimapArrow.style.transform =
+    `translate(-50%, -50%) rotate(${-playerYaw + Math.PI}rad)`;
+
+// 1. 先渲染主畫面
+renderer.setViewport(
+    0,
+    0,
+    window.innerWidth,
+    window.innerHeight
+);
+renderer.setScissor(
+    0,
+    0,
+    window.innerWidth,
+    window.innerHeight
+);
+renderer.setScissorTest(false);
+renderer.render(scene, camera);
+
+// 2. 再渲染右上角小地圖
+const mapSize = 140;
+const mapX = window.innerWidth - mapSize - 18;
+const mapY = window.innerHeight - mapSize - 18;
+
+minimapCamera.position.set(
+    player.mesh.position.x,
+    120,
+    player.mesh.position.z
+);
+
+minimapCamera.lookAt(
+    player.mesh.position.x,
+    0,
+    player.mesh.position.z
+);
+
+renderer.setViewport(mapX, mapY, mapSize, mapSize);
+renderer.setScissor(mapX, mapY, mapSize, mapSize);
+renderer.setScissorTest(true);
+renderer.render(scene, minimapCamera);
 }
 
 window.addEventListener('resize', () => {
@@ -253,3 +309,6 @@ window.addEventListener('resize', () => {
 });
 
 animate();
+
+const speedEl = document.getElementById('speedometer');
+const minimapArrow = document.getElementById('minimap-arrow');

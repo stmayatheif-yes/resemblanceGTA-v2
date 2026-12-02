@@ -53,11 +53,10 @@ const groundMat = new CANNON.Material('ground');
 const playerMat = new CANNON.Material('player');
 const boxMatPhys = new CANNON.Material('box');
 const trafficMat = new CANNON.Material('traffic');
-const policeManager = new PoliceManager(scene, world, city.step, city.gridRadius, trafficMat);
 
 world.addContactMaterial(new CANNON.ContactMaterial(groundMat, playerMat, { friction: 0, restitution: 0.1 }));
-world.addContactMaterial(new CANNON.ContactMaterial(groundMat, trafficMat, { friction: 0, restitution: 0.1 })); // 【新增】
-world.addContactMaterial(new CANNON.ContactMaterial(playerMat, trafficMat, { friction: 0.2, restitution: 0.25 })); // 【新增】玩家撞 AI 車有真實彈性
+world.addContactMaterial(new CANNON.ContactMaterial(groundMat, trafficMat, { friction: 0, restitution: 0.1 }));
+world.addContactMaterial(new CANNON.ContactMaterial(playerMat, trafficMat, { friction: 0.2, restitution: 0.25 }));
 world.addContactMaterial(new CANNON.ContactMaterial(groundMat, boxMatPhys, { friction: 0.35, restitution: 0.2 }));
 world.addContactMaterial(new CANNON.ContactMaterial(playerMat, boxMatPhys, { friction: 0.2, restitution: 0.1 }));
 
@@ -65,10 +64,11 @@ const groundBody = new CANNON.Body({ mass: 0, shape: new CANNON.Plane(), materia
 groundBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
 world.addBody(groundBody);
 
-// 3. 生成城市與任務系統
+// 3. 生成城市、任務、AI交通與警察系統
 const city = new City(scene, world);
 const missionManager = new MissionManager(scene, city.step, city.gridRadius);
 const trafficManager = new TrafficManager(scene, world, city.step, city.gridRadius, trafficMat);
+const policeManager = new PoliceManager(scene, world, city.step, city.gridRadius, trafficMat);
 
 // 4. 動態障礙物 (箱子)
 const dynamicObjects = [];
@@ -101,17 +101,16 @@ for (let i = 0; i < 6; i++) {
     });
 }
 
-// 5. 玩家與輸入系統
+// 5. 玩家與碰撞通緝偵測
 const player = new Player(scene, world, playerMat);
-const input = { x: 0, y: 0, boost: false };
 player.body.addEventListener('collide', (e) => {
-    // 排除與地板的正常接觸
     if (e.body === groundBody) return;
-    // 撞擊力道夠大（速度 > 8 m/s）才觸發通緝星級
     if (Math.abs(player.currentSpeed) > 8) {
         policeManager.addWantedLevel(1);
     }
 });
+
+const input = { x: 0, y: 0, boost: false };
 
 window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyW') input.y = 1;
@@ -205,7 +204,7 @@ renderer.domElement.addEventListener('touchmove', (e) => {
 });
 renderer.domElement.addEventListener('touchend', () => isTouchDragging = false);
 
-// 7. 主迴圈（含日夜循環、任務系統與雙視口）
+// 7. 主迴圈
 const clock = new THREE.Clock();
 const speedEl = document.getElementById('speedometer');
 const minimapArrow = document.getElementById('minimap-arrow');
@@ -213,14 +212,13 @@ const minimapArrow = document.getElementById('minimap-arrow');
 const daySky = new THREE.Color(0x87CEEB);
 const sunsetSky = new THREE.Color(0xfd5e53);
 const nightSky = new THREE.Color(0x0b1021);
-let dayTime = 0.25; // 從早晨開始（完整一輪 90 秒）
+let dayTime = 0.25;
 
 function updateDayNightCycle(dt, playerPos) {
     dayTime = (dayTime + dt / 90) % 1;
     const sunAngle = dayTime * Math.PI * 2;
-    const sunHeight = Math.sin(sunAngle); // 1 = 正午, -1 = 午夜
+    const sunHeight = Math.sin(sunAngle);
 
-    // 更新太陽方位與陰影跟隨
     dirLight.position.set(
         playerPos.x + Math.cos(sunAngle) * 50,
         playerPos.y + Math.max(10, sunHeight * 60),
@@ -228,7 +226,6 @@ function updateDayNightCycle(dt, playerPos) {
     );
     dirLight.target.position.copy(playerPos);
 
-    // 計算夜晚程度 (0 = 白天, 1 = 深夜)
     const nightFactor = THREE.MathUtils.clamp((-sunHeight + 0.2) / 0.7, 0, 1);
 
     if (sunHeight > 0.2) {
@@ -247,7 +244,6 @@ function updateDayNightCycle(dt, playerPos) {
     ambientLight.intensity = THREE.MathUtils.lerp(0.65, 0.22, nightFactor);
     dirLight.intensity = THREE.MathUtils.lerp(1.2, 0.15, nightFactor);
 
-    // 同步開啟城市夜景燈光與跑車頭燈
     city.updateNightFactor(nightFactor);
     player.setHeadlightsOn(nightFactor > 0.45);
 }
@@ -262,9 +258,8 @@ function animate() {
     updateDayNightCycle(dt, player.mesh.position);
     missionManager.update(dt, player.mesh.position, mapRadius);
 
-    // 判斷目前是否為夜晚（與日夜循環同步）
-const isNight = Math.sin(dayTime * Math.PI * 2) < -0.15;
-trafficManager.update(dt, player.mesh.position, isNight);
+    const isNight = Math.sin(dayTime * Math.PI * 2) < -0.15;
+    trafficManager.update(dt, player.mesh.position, isNight);
     policeManager.update(dt, player.mesh.position, mapRadius);
 
     for (let i = 0; i < dynamicObjects.length; i++) {

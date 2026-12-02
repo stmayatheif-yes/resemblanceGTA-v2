@@ -4,6 +4,7 @@ import { Player } from './player.js';
 import { City } from './city.js';
 import { MissionManager } from './mission.js';
 import { TrafficManager } from './traffic.js';
+import { PoliceManager } from './police.js';
 
 // 1. Three.js 場景與相機
 const scene = new THREE.Scene();

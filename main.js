@@ -53,6 +53,7 @@ const groundMat = new CANNON.Material('ground');
 const playerMat = new CANNON.Material('player');
 const boxMatPhys = new CANNON.Material('box');
 const trafficMat = new CANNON.Material('traffic');
+const policeManager = new PoliceManager(scene, world, city.step, city.gridRadius, trafficMat);
 
 world.addContactMaterial(new CANNON.ContactMaterial(groundMat, playerMat, { friction: 0, restitution: 0.1 }));
 world.addContactMaterial(new CANNON.ContactMaterial(groundMat, trafficMat, { friction: 0, restitution: 0.1 })); // 【新增】
@@ -103,6 +104,14 @@ for (let i = 0; i < 6; i++) {
 // 5. 玩家與輸入系統
 const player = new Player(scene, world, playerMat);
 const input = { x: 0, y: 0, boost: false };
+player.body.addEventListener('collide', (e) => {
+    // 排除與地板的正常接觸
+    if (e.body === groundBody) return;
+    // 撞擊力道夠大（速度 > 8 m/s）才觸發通緝星級
+    if (Math.abs(player.currentSpeed) > 8) {
+        policeManager.addWantedLevel(1);
+    }
+});
 
 window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyW') input.y = 1;
@@ -256,6 +265,7 @@ function animate() {
     // 判斷目前是否為夜晚（與日夜循環同步）
 const isNight = Math.sin(dayTime * Math.PI * 2) < -0.15;
 trafficManager.update(dt, player.mesh.position, isNight);
+    policeManager.update(dt, player.mesh.position, mapRadius);
 
     for (let i = 0; i < dynamicObjects.length; i++) {
         const obj = dynamicObjects[i];
